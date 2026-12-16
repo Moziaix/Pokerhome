@@ -8,6 +8,7 @@ import '../../../core/supabase.dart';
 import '../../../core/widgets.dart';
 import '../../home_game/ui/sessions_tab.dart';
 import '../../home_game/ui/settlements_tab.dart';
+import '../../leagues/ui/league_tab.dart';
 import '../../stats/ui/stats_tab.dart';
 import '../data/groups_repository.dart';
 import '../domain/models.dart';
@@ -51,7 +52,7 @@ class GroupDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final group = ref.watch(groupProvider(groupId));
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: Text(group.value?.name ?? ''),
@@ -87,6 +88,7 @@ class GroupDetailScreen extends ConsumerWidget {
               Tab(text: 'Abende'),
               Tab(text: 'Offen'),
               Tab(text: 'Statistik'),
+              Tab(text: 'Liga'),
               Tab(text: 'Mitglieder'),
             ],
           ),
@@ -99,6 +101,7 @@ class GroupDetailScreen extends ConsumerWidget {
               SessionsTab(group: g),
               SettlementsTab(group: g),
               StatsTab(group: g),
+              LeagueTab(group: g),
               MembersTab(group: g),
             ],
           ),

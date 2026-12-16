@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/widgets.dart';
 import '../../groups/data/groups_repository.dart';
+import '../../leagues/data/league_repository.dart';
 import '../../omaha/domain/variant.dart';
 import '../../tournaments/domain/tournament.dart';
 import '../../voice/ui/voice_button.dart';
@@ -73,6 +74,7 @@ class _LobbyState extends ConsumerState<_Lobby> {
   bool _tournament = false;
   TournamentSpeed _speed = TournamentSpeed.normal;
   bool _rebuys = false;
+  String? _seasonId;
 
   @override
   Widget build(BuildContext context) {
@@ -120,7 +122,10 @@ class _LobbyState extends ConsumerState<_Lobby> {
               for (final g in list)
                 DropdownMenuItem(value: g.id, child: Text(g.name)),
             ],
-            onChanged: (v) => setState(() => _groupId = v),
+            onChanged: (v) => setState(() {
+              _groupId = v;
+              _seasonId = null;
+            }),
           ),
         ),
         const SizedBox(height: 16),
@@ -172,6 +177,7 @@ class _LobbyState extends ConsumerState<_Lobby> {
                 ),
             ],
           ),
+          if (_groupId != null) _seasonPicker(_groupId!),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Rebuy-Phase'),
@@ -232,6 +238,7 @@ class _LobbyState extends ConsumerState<_Lobby> {
                               : 'Sit & Go ${_variant.label}',
                           speed: _speed,
                           rebuyPhase: _rebuys,
+                          leagueSeasonId: _seasonId,
                         ),
                       )
                     : JoinOptions(
@@ -244,6 +251,26 @@ class _LobbyState extends ConsumerState<_Lobby> {
               ),
         ),
       ],
+    );
+  }
+
+  /// Turnier zählt optional für eine laufende Saison-Liga der Runde.
+  Widget _seasonPicker(String groupId) {
+    final today = DateTime.now();
+    final seasons = [
+      for (final x in ref.watch(seasonsProvider(groupId)).value ?? const [])
+        if (x.isActiveOn(today)) x,
+    ];
+    if (seasons.isEmpty) return const SizedBox.shrink();
+    return DropdownButtonFormField<String?>(
+      initialValue: _seasonId,
+      decoration: const InputDecoration(labelText: 'Zählt für Liga'),
+      items: [
+        const DropdownMenuItem(value: null, child: Text('Keine Liga')),
+        for (final x in seasons)
+          DropdownMenuItem(value: x.id, child: Text(x.name)),
+      ],
+      onChanged: (v) => setState(() => _seasonId = v),
     );
   }
 }

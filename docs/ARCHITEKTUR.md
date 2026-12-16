@@ -45,7 +45,11 @@ features/
   lessons/       Lektionen                                  (Stufe 1, Quiz: Stufe 3)
   profile/       Profil, Abmelden                           (Stufe 1)
   online_table/  Online-Tisch, Handverlauf, Online-Statistik (Stufe 2)
-  tournaments/ omaha/ voice/ quiz/ leagues/                  (Stufe 3)
+  tournaments/   Sit & Go: Lobby-Optionen, Turnier-Kopfzeile, Endstand  (Stufe 3)
+  omaha/         Spielvarianten (Hold'em, Omaha, Omaha 5)               (Stufe 3)
+  voice/         Sprachchat am Tisch (LiveKit), Token vom Spielserver  (Stufe 3)
+  quiz/          Poker-Quiz im Tab „Lernen“                            (Stufe 3)
+  leagues/       Saison-Ligen im Tab „Liga“ einer Runde                (Stufe 3)
 ```
 
 Jedes Feature hat intern `domain/` (reine Dart-Logik, ohne Flutter, gut testbar),
