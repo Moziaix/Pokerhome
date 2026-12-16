@@ -1,0 +1,18 @@
+# Minimal-Konfiguration für die Supabase-CLI (supabase start / db reset).
+project_id = "pokerhome"
+
+[api]
+port = 54321
+
+[db]
+port = 54322
+major_version = 16
+
+[auth]
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["at.pokerhome://login-callback"]
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
