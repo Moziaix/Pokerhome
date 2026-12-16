@@ -3,11 +3,12 @@ import 'package:pokerhome/features/stats/domain/stats.dart';
 
 SessionResult r(String s, String m, String date, int buyIn, int net) =>
     SessionResult(
-        sessionId: s,
-        memberId: m,
-        playedOn: DateTime.parse(date),
-        buyInCents: buyIn,
-        netCents: net);
+      sessionId: s,
+      memberId: m,
+      playedOn: DateTime.parse(date),
+      buyInCents: buyIn,
+      netCents: net,
+    );
 
 void main() {
   final results = [

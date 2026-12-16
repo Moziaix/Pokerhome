@@ -20,8 +20,9 @@ void main() {
   });
 
   test('ein Verlierer, ein Gewinner', () {
-    expect(settle({'a': -3000, 'b': 3000}),
-        [const Transfer(from: 'a', to: 'b', cents: 3000)]);
+    expect(settle({'a': -3000, 'b': 3000}), [
+      const Transfer(from: 'a', to: 'b', cents: 3000),
+    ]);
   });
 
   test('exakte Paare werden direkt verrechnet', () {

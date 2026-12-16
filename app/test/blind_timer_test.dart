@@ -2,11 +2,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pokerhome/features/blind_timer/domain/blind_structure.dart';
 
 void main() {
-  const structure = BlindStructure(name: 'Test', description: '', levels: [
-    BlindLevel(small: 25, big: 50, minutes: 10),
-    BlindLevel.pause(5),
-    BlindLevel(small: 50, big: 100, minutes: 10),
-  ]);
+  const structure = BlindStructure(
+    name: 'Test',
+    description: '',
+    levels: [
+      BlindLevel(small: 25, big: 50, minutes: 10),
+      BlindLevel.pause(5),
+      BlindLevel(small: 50, big: 100, minutes: 10),
+    ],
+  );
   final t0 = DateTime(2026, 12, 16, 20);
 
   test('läuft über Endzeit und wechselt Level samt Pause', () {
