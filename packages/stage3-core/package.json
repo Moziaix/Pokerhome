@@ -1,0 +1,18 @@
+{
+  "name": "@pokerhome/stage3-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stufe 3: Turniere, Omaha, Saison-Ligen, Quiz – reine Spiellogik ohne UI/Netzwerk",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}
