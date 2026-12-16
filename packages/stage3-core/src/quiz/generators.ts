@@ -1,19 +1,9 @@
 import { combinations, fullDeck } from "../omaha/cards.js";
-import { categoryOf, evaluate5, HandCategory } from "../omaha/evaluator.js";
+import { CATEGORY_NAMES_DE, categoryOf, evaluate5, HandCategory } from "../omaha/evaluator.js";
 import { bestOmahaHand } from "../omaha/omaha.js";
 import { QuizQuestion } from "./types.js";
 
-export const CATEGORY_NAMES: Record<HandCategory, string> = {
-  [HandCategory.HighCard]: "Höchste Karte",
-  [HandCategory.Pair]: "Ein Paar",
-  [HandCategory.TwoPair]: "Zwei Paare",
-  [HandCategory.Trips]: "Drilling",
-  [HandCategory.Straight]: "Straße",
-  [HandCategory.Flush]: "Flush",
-  [HandCategory.FullHouse]: "Full House",
-  [HandCategory.Quads]: "Vierling",
-  [HandCategory.StraightFlush]: "Straight Flush",
-};
+export const CATEGORY_NAMES: Record<HandCategory, string> = CATEGORY_NAMES_DE;
 
 /** Einfacher, seedbarer Zufallsgenerator (mulberry32), damit Fragen reproduzierbar sind. */
 export function seededRng(seed: number): () => number {

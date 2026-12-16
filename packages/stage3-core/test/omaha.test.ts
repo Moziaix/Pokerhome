@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { bestOmahaHand, categoryOf, combinations, fallbackEvaluate5, HandCategory, omahaWinners, potLimitMaxRaiseTo } from "../src/omaha/index.js";
+import { bestOmahaHand, categoryOf, combinations, evaluate5 as ev5, HandCategory, omahaWinners, potLimitMaxRaiseTo } from "../src/omaha/index.js";
 
-const cat = (cards: string[]) => categoryOf(fallbackEvaluate5(cards));
+const cat = (cards: string[]) => categoryOf(ev5(cards));
 
-describe("5-Karten-Bewerter (Ersatz)", () => {
+describe("5-Karten-Bewerter (Engine)", () => {
   it("erkennt alle Kategorien", () => {
     expect(cat(["As", "Ks", "Qs", "Js", "Ts"])).toBe(HandCategory.StraightFlush);
     expect(cat(["9c", "9d", "9h", "9s", "2c"])).toBe(HandCategory.Quads);
@@ -12,22 +12,22 @@ describe("5-Karten-Bewerter (Ersatz)", () => {
     expect(cat(["Ah", "2c", "3d", "4s", "5h"])).toBe(HandCategory.Straight);
     expect(cat(["9c", "9d", "9h", "2s", "3c"])).toBe(HandCategory.Trips);
     expect(cat(["9c", "9d", "2h", "2s", "3c"])).toBe(HandCategory.TwoPair);
-    expect(cat(["9c", "9d", "4h", "2s", "3c"])).toBe(HandCategory.Pair);
+    expect(cat(["9c", "9d", "4h", "2s", "3c"])).toBe(HandCategory.OnePair);
     expect(cat(["Ac", "9d", "4h", "2s", "3c"])).toBe(HandCategory.HighCard);
   });
   it("Wheel ist die kleinste Straße", () => {
-    expect(fallbackEvaluate5(["Ah", "2c", "3d", "4s", "5h"])).toBeLessThan(fallbackEvaluate5(["2h", "3c", "4d", "5s", "6h"]));
+    expect(ev5(["Ah", "2c", "3d", "4s", "5h"])).toBeLessThan(ev5(["2h", "3c", "4d", "5s", "6h"]));
   });
   it("Kicker entscheidet", () => {
-    expect(fallbackEvaluate5(["Kc", "Kd", "Ah", "2s", "3c"])).toBeGreaterThan(fallbackEvaluate5(["Kh", "Ks", "Qh", "2d", "3d"]));
+    expect(ev5(["Kc", "Kd", "Ah", "2s", "3c"])).toBeGreaterThan(ev5(["Kh", "Ks", "Qh", "2d", "3d"]));
   });
   it("gleiche Hand in anderen Farben = gleicher Wert", () => {
-    expect(fallbackEvaluate5(["Kc", "Kd", "Ah", "2s", "3c"])).toBe(fallbackEvaluate5(["Kh", "Ks", "Ad", "2d", "3h"]));
+    expect(ev5(["Kc", "Kd", "Ah", "2s", "3c"])).toBe(ev5(["Kh", "Ks", "Ad", "2d", "3h"]));
   });
   it("ordnet Kategorien korrekt für alle 5er aus einem Teildeck", () => {
     // Stichprobe: Kategorie-Ordnung entspricht Wert-Ordnung
     const cards = ["As", "Ks", "Qs", "Js", "Ts", "9s", "Ah", "Kd", "2c", "2d"];
-    const scored = combinations(cards, 5).map((c) => fallbackEvaluate5(c));
+    const scored = combinations(cards, 5).map((c) => ev5(c));
     for (const s of scored) expect(categoryOf(s)).toBeGreaterThanOrEqual(0);
   });
 });

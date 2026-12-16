@@ -1,29 +1,5 @@
-/**
- * Kartenformat (mit Stufe 2 abzustimmen): Rang + Farbe, z. B. "As", "Td", "2c".
- * Ränge: 23456789TJQKA, Farben: s h d c.
- */
-export type Card = string;
-
-export const RANKS = "23456789TJQKA";
-export const SUITS = "shdc";
-
-export function rankOf(card: Card): number {
-  const r = RANKS.indexOf(card[0]);
-  if (r < 0 || card.length !== 2 || !SUITS.includes(card[1])) {
-    throw new Error(`Ungültige Karte: ${card}`);
-  }
-  return r + 2; // 2..14
-}
-
-export function suitOf(card: Card): string {
-  return card[1];
-}
-
-export function fullDeck(): Card[] {
-  const deck: Card[] = [];
-  for (const r of RANKS) for (const s of SUITS) deck.push(r + s);
-  return deck;
-}
+/** Karten kommen aus der Engine (Stufe 2), hier nur Hilfen für Stufe 3. */
+export { RANKS, SUITS, rankOf, suitOf, fullDeck, type Card } from "@pokerhome/poker-engine";
 
 /** Alle k-Kombinationen aus einer Liste. */
 export function combinations<T>(items: readonly T[], k: number): T[][] {

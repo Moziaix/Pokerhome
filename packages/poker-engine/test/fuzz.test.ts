@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { PokerTable, seededRng, type PlayerAction } from "../src/index.js";
 
 describe("Zufallsspiele (Fuzz)", () => {
-  it("1.000 Hände mit zufälligen legalen Aktionen: Chips bleiben erhalten, keine Fehler", () => {
+  it.each(["holdem", "omaha", "omaha5"] as const)("1.000 Hände %s mit zufälligen legalen Aktionen: Chips bleiben erhalten, keine Fehler", (variant) => {
     for (let seed = 1; seed <= 20; seed++) {
       const rng = seededRng(seed);
       const players = 2 + Math.floor(rng() * 5);
-      const table = new PokerTable({ maxSeats: 6, smallBlind: 5, bigBlind: 10, ante: seed % 3 === 0 ? 1 : 0, rng });
+      const table = new PokerTable({ maxSeats: 6, smallBlind: 5, bigBlind: 10, ante: seed % 3 === 0 ? 1 : 0, rng, variant });
       for (let i = 0; i < players; i++) table.sitDown(i, `p${i}`, `P${i}`, 100 + Math.floor(rng() * 900));
       const total = table.seats.reduce((s, x) => s + (x?.stack ?? 0), 0);
 
@@ -26,6 +26,7 @@ describe("Zufallsspiele (Fuzz)", () => {
             action = amt === legal.maxRaiseTo ? { type: "allin" } : { type: legal.isBet ? "bet" : "raise", amount: amt };
           } else if (legal.canRaise || legal.callAmount >= s.stack) action = { type: "allin" };
           else action = legal.canCheck ? { type: "check" } : { type: "call" };
+          if (variant !== "holdem" && action.amount !== undefined) expect(action.amount).toBeLessThanOrEqual(legal.maxRaiseTo);
           table.act(s.playerId, action);
           for (const x of table.seats) if (x) expect(x.stack).toBeGreaterThanOrEqual(0);
         }

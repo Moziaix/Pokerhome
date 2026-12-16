@@ -48,6 +48,8 @@ export interface HandHistory {
   smallBlind: number;
   bigBlind: number;
   ante: number;
+  /** Spielvariante (fehlt bei alten Händen = "holdem"). */
+  variant?: "holdem" | "omaha" | "omaha5";
   buttonSeat: number;
   players: HistoryPlayer[];
   actions: ActionRecord[];
