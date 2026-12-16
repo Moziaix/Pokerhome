@@ -224,9 +224,12 @@ create policy members_select on public.group_members for select to authenticated
 -- Gäste (ohne Konto) darf jedes Mitglied anlegen.
 create policy members_insert_guest on public.group_members for insert to authenticated
   with check (public.is_group_member(group_id) and user_id is null and role = 'member');
+-- Eigener Eintrag, Gäste (jedes Mitglied) oder alles (Admins).
 create policy members_update on public.group_members for update to authenticated
-  using (public.is_group_admin(group_id) or user_id = auth.uid())
-  with check (public.is_group_admin(group_id) or user_id = auth.uid());
+  using (public.is_group_admin(group_id) or user_id = auth.uid()
+         or (user_id is null and public.is_group_member(group_id)))
+  with check (public.is_group_admin(group_id) or user_id = auth.uid()
+              or (user_id is null and public.is_group_member(group_id)));
 create policy members_delete on public.group_members for delete to authenticated
   using (public.is_group_admin(group_id) or user_id = auth.uid());
 

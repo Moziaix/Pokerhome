@@ -16,10 +16,3 @@ ThemeData buildTheme(Brightness brightness) {
     ),
   );
 }
-
-/// Farbe für Gewinn/Verlust-Beträge.
-Color netColor(BuildContext context, int cents) {
-  if (cents > 0) return Colors.green.shade700;
-  if (cents < 0) return Theme.of(context).colorScheme.error;
-  return Theme.of(context).colorScheme.onSurfaceVariant;
-}
