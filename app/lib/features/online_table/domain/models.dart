@@ -4,6 +4,9 @@
 /// Server entscheidet alles; die App zeigt nur an und schickt Aktionen.
 library;
 
+import '../../omaha/domain/variant.dart';
+import '../../tournaments/domain/tournament.dart';
+
 int _int(Object? v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
 bool _bool(Object? v) => v == true;
 String _str(Object? v) => v?.toString() ?? '';
@@ -64,6 +67,8 @@ class SeatView {
 class TableSnapshot {
   const TableSnapshot({
     this.groupId = '',
+    this.variant = GameVariant.holdem,
+    this.tournament,
     this.maxSeats = 6,
     this.smallBlind = 5,
     this.bigBlind = 10,
@@ -83,6 +88,12 @@ class TableSnapshot {
   });
 
   final String groupId;
+
+  /// Hold'em (No-Limit) oder Omaha (Pot-Limit), Stufe 3.
+  final GameVariant variant;
+
+  /// Nur bei Turnier-Tischen gesetzt (Stufe 3).
+  final TournamentInfo? tournament;
   final int maxSeats;
   final int smallBlind;
   final int bigBlind;
@@ -131,6 +142,8 @@ class TableSnapshot {
     final deadline = _int(j['turnDeadline']);
     return TableSnapshot(
       groupId: _str(j['groupId']),
+      variant: GameVariant.parse(_str(j['variant'])),
+      tournament: TournamentInfo.fromSnapshotJson(j),
       maxSeats: _int(j['maxSeats']),
       smallBlind: _int(j['smallBlind']),
       bigBlind: _int(j['bigBlind']),

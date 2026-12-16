@@ -6,6 +6,8 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Für den Sprachchat mit deiner Runde am Online-Tisch.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Pokerhome</string>
 	<key>CFBundleExecutable</key>

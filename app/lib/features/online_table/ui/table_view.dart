@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/widgets.dart';
+import '../../tournaments/domain/tournament.dart';
+import '../../tournaments/ui/tournament_banner.dart';
+import '../../voice/state/voice_controller.dart';
 import '../domain/format.dart';
 import '../domain/models.dart';
 import '../state/table_controller.dart';
@@ -22,7 +25,14 @@ class TableView extends ConsumerWidget {
         ref.read(onlineTableProvider.notifier).clearError();
       }
     });
+    ref.listen(onlineTableProvider.select((s) => s.info), (_, info) {
+      if (info != null) {
+        showSnack(context, info);
+        ref.read(onlineTableProvider.notifier).clearInfo();
+      }
+    });
     final st = ref.watch(onlineTableProvider);
+    final speaking = ref.watch(voiceProvider.select((v) => v.speaking));
     final ctrl = ref.read(onlineTableProvider.notifier);
     final s = st.snapshot;
     if (s == null) return const Center(child: CircularProgressIndicator());
@@ -32,27 +42,40 @@ class TableView extends ConsumerWidget {
         if (p.playerId != st.myPlayerId) p,
     ];
 
+    final tournament = s.tournament;
+    final finished = tournament?.status == TournamentStatus.finished;
+
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Blinds ${formatChips(s.smallBlind)}/${formatChips(s.bigBlind)}'
-                  '${s.handNumber > 0 ? ' · Hand #${s.handNumber}' : ''}',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-              if (me != null)
-                TextButton(
-                  onPressed: me.sittingOut ? ctrl.sitIn : ctrl.sitOut,
-                  child: Text(me.sittingOut ? 'Zurück an den Tisch' : 'Pause'),
-                ),
-            ],
+        if (tournament != null) TournamentBanner(info: tournament, snapshot: s),
+        if (st.tournamentResults.isNotEmpty)
+          TournamentResultsCard(
+            results: st.tournamentResults,
+            myPlayerId: st.myPlayerId,
           ),
-        ),
+        if (tournament == null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${s.variant.label} · ${s.variant.limitLabel} · '
+                    'Blinds ${formatChips(s.smallBlind)}/${formatChips(s.bigBlind)}'
+                    '${s.handNumber > 0 ? ' · Hand #${s.handNumber}' : ''}',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                if (me != null)
+                  TextButton(
+                    onPressed: me.sittingOut ? ctrl.sitIn : ctrl.sitOut,
+                    child: Text(
+                      me.sittingOut ? 'Zurück an den Tisch' : 'Pause',
+                    ),
+                  ),
+              ],
+            ),
+          ),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.all(8),
@@ -62,7 +85,12 @@ class TableView extends ConsumerWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (final p in others) _SeatTile(player: p, snapshot: s),
+                  for (final p in others)
+                    _SeatTile(
+                      player: p,
+                      snapshot: s,
+                      speaking: speaking.contains(p.playerId),
+                    ),
                   if (others.isEmpty)
                     const Padding(
                       padding: EdgeInsets.all(16),
@@ -84,16 +112,26 @@ class TableView extends ConsumerWidget {
           ),
         ),
         if (me != null) _MyArea(state: st, me: me, snapshot: s),
-        if (st.busted && me != null && me.stack == 0)
+        if (st.busted &&
+            me != null &&
+            me.stack == 0 &&
+            (tournament == null || st.rebuyOfferUntil != null))
           Padding(
             padding: const EdgeInsets.all(8),
             child: FilledButton.icon(
               onPressed: ctrl.rebuy,
               icon: const Icon(Icons.refresh),
               label: Text(
-                'Neue Spielgeld-Chips (${formatChips(s.startingStack)})',
+                tournament == null
+                    ? 'Neue Spielgeld-Chips (${formatChips(s.startingStack)})'
+                    : 'Rebuy: ${formatChips(s.startingStack)} Chips (Turnier)',
               ),
             ),
+          ),
+        if (finished && st.tournamentResults.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(8),
+            child: Text('Turnier beendet.'),
           ),
         if (st.myTurn)
           ActionBar(
@@ -108,9 +146,16 @@ class TableView extends ConsumerWidget {
 }
 
 class _SeatTile extends StatelessWidget {
-  const _SeatTile({required this.player, required this.snapshot});
+  const _SeatTile({
+    required this.player,
+    required this.snapshot,
+    this.speaking = false,
+  });
   final SeatView player;
   final TableSnapshot snapshot;
+
+  /// Spricht gerade im Sprachchat.
+  final bool speaking;
 
   @override
   Widget build(BuildContext context) {
@@ -145,6 +190,12 @@ class _SeatTile extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
+                if (speaking)
+                  const Icon(
+                    Icons.graphic_eq,
+                    size: 14,
+                    semanticLabel: 'spricht',
+                  ),
                 if (!player.connected)
                   const Icon(
                     Icons.wifi_off,
@@ -159,13 +210,19 @@ class _SeatTile extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   for (final c in player.shownCards)
-                    PlayingCard(card: c, size: 0.7),
+                    PlayingCard(
+                      card: c,
+                      size: player.shownCards.length > 2 ? 0.5 : 0.7,
+                    ),
                 ],
               )
             else if (player.inHand && !player.folded)
-              const Row(
+              Row(
                 mainAxisSize: MainAxisSize.min,
-                children: [PlayingCard(size: 0.5), PlayingCard(size: 0.5)],
+                children: [
+                  for (var i = 0; i < snapshot.variant.holeCards; i++)
+                    const PlayingCard(size: 0.5),
+                ],
               ),
             Text(
               player.sittingOut
@@ -250,7 +307,11 @@ class _MyArea extends StatelessWidget {
       child: Row(
         children: [
           for (final c in cards)
-            PlayingCard(card: c, size: 1.3, dimmed: me.folded),
+            PlayingCard(
+              card: c,
+              size: cards.length > 2 ? 0.9 : 1.3,
+              dimmed: me.folded,
+            ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
