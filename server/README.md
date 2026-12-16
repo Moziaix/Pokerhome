@@ -16,7 +16,7 @@ npm run dev                 # ws://localhost:2567
 npm test                    # Server-Tests
 ```
 
-Datenbank: Migration [`supabase/migrations/20261216130000_stage2_online_hands.sql`](../supabase/migrations/20261216130000_stage2_online_hands.sql) einspielen (`supabase db push`).
+Datenbank: Migration [`supabase/migrations/20261216130000_stufe2_online_hands.sql`](../supabase/migrations/20261216130000_stufe2_online_hands.sql) einspielen (`supabase db push`); setzt das Stufe-1-Schema voraus. SQL-Test: `supabase/tests/stufe2_test.sql`.
 
 ## Protokoll für die App
 

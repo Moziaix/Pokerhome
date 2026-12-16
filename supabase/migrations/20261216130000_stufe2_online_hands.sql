@@ -1,4 +1,5 @@
 -- Stufe 2: Online-Tisch mit Spielgeld – Handverlauf und Online-Statistik
+-- Setzt das Stufe-1-Schema voraus (profiles, groups, group_members, is_group_member).
 --
 -- GRUNDREGEL: Diese Tabellen enthalten ausschließlich SPIELGELD vom Online-Tisch.
 -- Sie haben absichtlich KEINE Verbindung (keine Fremdschlüssel, keine Views, keine Trigger)
@@ -10,15 +11,15 @@
 create table if not exists public.online_hands (
   id            uuid primary key,
   room_id       text        not null,
-  group_id      uuid,                        -- Gruppe aus Stufe 1 (bewusst ohne FK, nur zur Filterung)
+  group_id      uuid references public.groups(id) on delete set null,  -- nur zum Einladen/Filtern, nie für Geld
   hand_number   integer     not null,
   started_at    timestamptz not null,
   ended_at      timestamptz not null,
-  small_blind   integer     not null,
-  big_blind     integer     not null,
-  ante          integer     not null default 0,
+  small_blind_chips bigint  not null,
+  big_blind_chips   bigint  not null,
+  ante_chips        bigint  not null default 0,
   board         text[]      not null default '{}',
-  total_pot     integer     not null,
+  total_pot_chips bigint    not null,
   -- Kompletter Verlauf ohne verdeckte Handkarten (nur Showdown-Karten sichtbar)
   history       jsonb       not null,
   created_at    timestamptz not null default now()
@@ -26,19 +27,19 @@ create table if not exists public.online_hands (
 
 create table if not exists public.online_hand_players (
   hand_id            uuid    not null references public.online_hands(id) on delete cascade,
-  user_id            uuid    not null references auth.users(id) on delete cascade,
-  group_id           uuid,
+  user_id            uuid    not null references public.profiles(id) on delete cascade,
+  group_id           uuid references public.groups(id) on delete set null,
   seat               smallint not null,
   display_name       text    not null,
-  start_stack        integer not null,
-  end_stack          integer not null,
-  net                integer not null,  -- Spielgeld-Gewinn/-Verlust dieser Hand
+  start_stack_chips  bigint  not null,
+  end_stack_chips    bigint  not null,
+  net_chips          bigint  not null,  -- Spielgeld-Gewinn/-Verlust dieser Hand
   vpip               boolean not null,  -- freiwillig Geld in den Pot preflop
   pfr                boolean not null,  -- preflop erhöht
   won                boolean not null,
   went_to_showdown   boolean not null,
   won_at_showdown    boolean not null,
-  amount_won         integer not null default 0,
+  amount_won_chips   bigint  not null default 0,
   played_at          timestamptz not null,
   primary key (hand_id, user_id)
 );
@@ -46,7 +47,7 @@ create table if not exists public.online_hand_players (
 -- Eigene Handkarten getrennt, damit niemand fremde verdeckte Karten lesen kann
 create table if not exists public.online_hand_hole_cards (
   hand_id  uuid not null references public.online_hands(id) on delete cascade,
-  user_id  uuid not null references auth.users(id) on delete cascade,
+  user_id  uuid not null references public.profiles(id) on delete cascade,
   cards    text[] not null,
   primary key (hand_id, user_id)
 );
@@ -61,7 +62,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = ''
 as $$
   select exists (
     select 1 from public.online_hand_players
@@ -103,8 +104,8 @@ select
   round(100.0 * count(*) filter (where pfr)  / count(*), 1)  as pfr_pct,
   count(*) filter (where went_to_showdown)                as showdowns,
   count(*) filter (where won_at_showdown)                 as showdowns_won,
-  sum(net)                                                as net_chips,
-  max(amount_won)                                         as biggest_pot_won,
+  sum(net_chips)                                          as net_chips,
+  max(amount_won_chips)                                   as biggest_pot_won_chips,
   max(played_at)                                          as last_played_at
 from public.online_hand_players
 group by user_id, group_id;

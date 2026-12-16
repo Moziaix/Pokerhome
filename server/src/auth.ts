@@ -47,8 +47,10 @@ export async function authenticate(
       if (gErr) throw new Error("Gruppe konnte nicht geprüft werden");
       if (!rows?.length) throw new Error("Du bist nicht Mitglied dieser Gruppe");
     }
+    // Anzeigename aus dem Stufe-1-Profil, sonst aus den Konto-Metadaten
+    const { data: profile } = await opts.supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle();
     const meta = user.user_metadata ?? {};
-    const name = String(meta.display_name ?? meta.name ?? user.email?.split("@")[0] ?? "Spieler").slice(0, 24);
+    const name = String(profile?.display_name ?? meta.display_name ?? user.email?.split("@")[0] ?? "Spieler").slice(0, 24);
     return { userId: user.id, name };
   }
   if (opts.allowGuests) {
