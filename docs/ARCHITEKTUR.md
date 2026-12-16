@@ -18,6 +18,19 @@ und umgekehrt. Keine Zahlungen in der App, kein Chip-Verkauf, nichts auszahlen.
 - **Online-Tisch (Stufe 2):** Node.js + Colyseus in `server/`. Der Server mischt und
   entscheidet alles; die App zeigt nur an. Der Server prüft das Supabase-JWT des Nutzers.
 
+## Ordner im Repo
+
+| Ordner | Stufe | Inhalt |
+|---|---|---|
+| `app/` | alle | Flutter-App |
+| `supabase/` | alle | Migrationen, SQL-Tests |
+| `packages/poker-engine/` | 2 | Spiellogik Hold'em (TypeScript) |
+| `server/` | 2 | Colyseus-Spielserver |
+| `packages/stage3-core/` | 3 | Turnier-, Omaha-, Liga-, Quiz-Logik (TypeScript) |
+
+SQL-Entwürfe aus `packages/*/sql/` gehören als Migration nach `supabase/migrations/`,
+sobald sie fertig sind, damit es nur einen Schema-Stand gibt.
+
 ## Ordner in `app/lib/`
 
 ```
