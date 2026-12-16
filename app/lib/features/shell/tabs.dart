@@ -6,6 +6,8 @@ import '../groups/ui/groups_screen.dart';
 import '../groups/routes.dart';
 import '../lessons/routes.dart';
 import '../lessons/ui/lessons_screen.dart';
+import '../online_table/routes.dart';
+import '../online_table/ui/online_screen.dart';
 import '../profile/ui/profile_screen.dart';
 
 /// Ein Tab der unteren Navigation. Neue Bereiche (z. B. Stufe 2 "Online")
@@ -36,7 +38,13 @@ final appTabs = <AppTab>[
     builder: () => const GroupsScreen(),
     routes: groupRoutes,
   ),
-  // Stufe 2: Online-Tisch-Tab hier einfügen.
+  AppTab(
+    path: '/online',
+    label: 'Online',
+    icon: Icons.style_outlined,
+    builder: () => const OnlineScreen(),
+    routes: onlineRoutes,
+  ),
   AppTab(
     path: '/timer',
     label: 'Timer',

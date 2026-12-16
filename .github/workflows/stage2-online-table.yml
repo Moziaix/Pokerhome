@@ -1,0 +1,22 @@
+name: Stufe 2 – Poker-Engine & Spielserver
+
+on:
+  push:
+    paths: ["packages/poker-engine/**", "server/**", ".github/workflows/stage2-online-table.yml"]
+  pull_request:
+    paths: ["packages/poker-engine/**", "server/**", ".github/workflows/stage2-online-table.yml"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Engine
+        working-directory: packages/poker-engine
+        run: npm ci && npm run typecheck && npm test && npm run build
+      - name: Server
+        working-directory: server
+        run: npm ci && npm run typecheck && npm test
