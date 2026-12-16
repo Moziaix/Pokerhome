@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/supabase.dart';
+import '../../tournaments/domain/tournament.dart';
 import '../data/table_connection.dart';
 import '../domain/models.dart';
 
@@ -18,7 +19,10 @@ class OnlineTableState {
     this.lastHand,
     this.handsThisSession = const [],
     this.error,
+    this.info,
     this.busted = false,
+    this.rebuyOfferUntil,
+    this.tournamentResults = const [],
   });
 
   final ConnectionStatus status;
@@ -33,7 +37,16 @@ class OnlineTableState {
 
   /// Letzte Fehlermeldung (wird von der UI einmal angezeigt).
   final String? error;
+
+  /// Hinweis ohne Fehler, z. B. "Anna ist raus (Platz 4)" (wird einmal angezeigt).
+  final String? info;
   final bool busted;
+
+  /// Turnier: bis wann ein Rebuy angenommen werden kann.
+  final DateTime? rebuyOfferUntil;
+
+  /// Turnier: Endstand, sobald das Turnier vorbei ist.
+  final List<TournamentResult> tournamentResults;
 
   SeatView? get me =>
       myPlayerId == null ? null : snapshot?.playerById(myPlayerId!);
@@ -53,7 +66,10 @@ class OnlineTableState {
     HandRecord? lastHand,
     List<HandRecord>? handsThisSession,
     String? Function()? error,
+    String? Function()? info,
     bool? busted,
+    DateTime? Function()? rebuyOfferUntil,
+    List<TournamentResult>? tournamentResults,
   }) => OnlineTableState(
     status: status ?? this.status,
     snapshot: snapshot ?? this.snapshot,
@@ -63,7 +79,12 @@ class OnlineTableState {
     lastHand: lastHand ?? this.lastHand,
     handsThisSession: handsThisSession ?? this.handsThisSession,
     error: error != null ? error() : this.error,
+    info: info != null ? info() : this.info,
     busted: busted ?? this.busted,
+    rebuyOfferUntil: rebuyOfferUntil != null
+        ? rebuyOfferUntil()
+        : this.rebuyOfferUntil,
+    tournamentResults: tournamentResults ?? this.tournamentResults,
   );
 }
 
@@ -81,6 +102,7 @@ final onlineTableProvider =
 class OnlineTableController extends Notifier<OnlineTableState> {
   TableConnection? _conn;
   final _subs = <StreamSubscription>[];
+  Completer<VoiceCredentials>? _voice;
 
   @override
   OnlineTableState build() {
@@ -139,10 +161,31 @@ class OnlineTableController extends Notifier<OnlineTableState> {
 
   void rebuy() {
     _conn?.send('rebuy');
-    state = state.copyWith(busted: false);
+    state = state.copyWith(busted: false, rebuyOfferUntil: () => null);
+  }
+
+  /// Turnier starten (nur der Gastgeber).
+  void startTournament() => _conn?.send('start');
+
+  /// Kurzlebiges Sprachchat-Token vom Spielserver holen (Stufe 3).
+  Future<VoiceCredentials> requestVoiceToken() {
+    final conn = _conn;
+    if (conn == null) {
+      return Future.error(StateError('Nicht mit einem Tisch verbunden'));
+    }
+    final c = _voice ??= Completer<VoiceCredentials>();
+    conn.send('voiceToken');
+    return c.future.timeout(
+      const Duration(seconds: 10),
+      onTimeout: () {
+        _voice = null;
+        throw TimeoutException('Sprachchat antwortet nicht');
+      },
+    );
   }
 
   void clearError() => state = state.copyWith(error: () => null);
+  void clearInfo() => state = state.copyWith(info: () => null);
 
   Future<void> leave() async {
     final conn = _conn;
@@ -180,9 +223,63 @@ class OnlineTableController extends Notifier<OnlineTableState> {
         );
       case 'busted':
         state = state.copyWith(busted: true);
+      case 'rebuyOffer':
+        final data = m.data;
+        final seconds = data is Map
+            ? (data['seconds'] as num?)?.toInt() ?? 20
+            : 20;
+        state = state.copyWith(
+          busted: true,
+          rebuyOfferUntil: () => DateTime.now().add(Duration(seconds: seconds)),
+        );
+      case 'eliminated':
+        final data = m.data;
+        if (data is Map) {
+          final mine = data['playerId'] == state.myPlayerId;
+          state = state.copyWith(
+            busted: mine ? false : null,
+            rebuyOfferUntil: mine ? () => null : null,
+            info: () => mine
+                ? 'Du bist ausgeschieden – Platz ${data['place']}'
+                : '${data['name']} ist ausgeschieden (Platz ${data['place']})',
+          );
+        }
+      case 'levelUp':
+        final data = m.data;
+        if (data is Map) {
+          state = state.copyWith(
+            info: () =>
+                'Level ${data['level']}: Blinds ${data['smallBlind']}/${data['bigBlind']}'
+                '${(data['ante'] ?? 0) != 0 ? ', Ante ${data['ante']}' : ''}',
+          );
+        }
+      case 'tournamentFinished':
+        state = state.copyWith(
+          tournamentResults: TournamentResult.listFromMessage(m.data),
+          legal: () => null,
+        );
+      case 'voiceToken':
+        final data = m.data;
+        final c = _voice;
+        _voice = null;
+        if (c != null && !c.isCompleted && data is Map) {
+          c.complete(
+            VoiceCredentials(
+              url: '${data['url']}',
+              token: '${data['token']}',
+              room: '${data['room']}',
+            ),
+          );
+        }
       case 'error':
         final data = m.data;
         final msg = data is Map ? '${data['message']}' : '$data';
+        final c = _voice;
+        if (c != null && !c.isCompleted && msg.contains('Sprachchat')) {
+          _voice = null;
+          c.completeError(StateError(msg));
+          return;
+        }
         state = state.copyWith(error: () => msg);
     }
   }
@@ -200,4 +297,16 @@ class OnlineTableController extends Notifier<OnlineTableState> {
     _clear();
     conn?.leave();
   }
+}
+
+/// Zugangsdaten für den Sprachchat des Tisches (LiveKit).
+class VoiceCredentials {
+  const VoiceCredentials({
+    required this.url,
+    required this.token,
+    required this.room,
+  });
+  final String url;
+  final String token;
+  final String room;
 }

@@ -80,3 +80,52 @@ Handkarten sind **nie** im öffentlichen Zustand.
 - View `online_player_stats`: Hände, Gewinnrate, VPIP %, PFR %, Showdowns, Spielgeld-Bilanz, größter Pot – pro Nutzer und Gruppe
 
 Lesen nur für Teilnehmer der jeweiligen Hand (RLS). Geschrieben wird ausschließlich vom Server.
+
+## Stufe 3: Omaha, Turniere, Sprachchat
+
+### Omaha am Cash-Tisch
+
+`joinOrCreate("holdem", { variant: "omaha", ... })` – `variant` ist `holdem` (No-Limit, Standard),
+`omaha` (Pot-Limit, 4 Karten) oder `omaha5` (Pot-Limit, 5 Karten, max. 8 Plätze).
+Tische werden pro Gruppe **und** Variante zusammengeführt. `holeCards` enthält dann 4 bzw. 5 Karten,
+`yourTurn.maxRaiseTo` ist bereits auf das Pot-Limit begrenzt, `allin` heißt bei Pot-Limit „so viel wie erlaubt“.
+Der Showdown wertet nach Omaha-Regel (genau 2 Hand- + 3 Boardkarten). Zustand: `room.state.variant`.
+
+### Sit & Go-Turnier (Raum `tournament`)
+
+```ts
+const room = await client.joinOrCreate("tournament", {
+  groupId, variant: "holdem",
+  name: "Freitagsturnier",
+  startingStack: 1500,          // Spielgeld
+  speed: "normal",              // turbo | normal | deep (Level-Dauer 6 / 12 / 20 Min.)
+  targetMinutes: 90,            // gewünschte Dauer, bestimmt die Blind-Struktur
+  withAnte: true, breakEveryLevels: 0,
+  rebuyUntilLevel: 3, maxRebuys: 1, rebuySeconds: 20,
+  leagueSeasonId,               // optional: Ergebnis zählt für diese Saison-Liga der Gruppe
+  autoStartPlayers: 0,          // >= 2: startet automatisch, sobald so viele da sind
+});
+```
+
+- Beitreten = anmelden. Wer zuerst da ist, ist Gastgeber (`hostId`) und startet mit der Nachricht `start`.
+- Nach dem Start ist der Raum gesperrt; `joinOrCreate` eröffnet dann ein neues Turnier für die Gruppe.
+- Blinds steigen nach Zeit (Struktur aus `packages/stage3-core`), wirksam ab der nächsten Hand. In Pausen wird nicht gegeben.
+- Im Turnier gibt es kein Aussetzen; wer geht, bleibt sitzen und wird automatisch gefoldet („ausgeblindet“).
+- 0 Chips: in der Rebuy-Phase kommt `rebuyOffer { seconds, amount }`, Antwort `rebuy`; sonst Platz vergeben.
+  Scheiden mehrere in einer Hand aus, platziert der größere Stack zu Handbeginn besser.
+  Den Knockout bekommt der Spieler mit dem größten Gewinn in dieser Hand.
+- Ende: `tournamentFinished { name, prizePool, results: [{ playerId, name, place, prize, rebuys, knockouts }] }`,
+  gespeichert in `tournaments` / `tournament_results` (und `league_results`, wenn eine Liga gewählt ist).
+
+Zusätzlicher Zustand: `name, status (registering|running|finished), hostId, level, levelEndsAt, onBreak,
+nextSmallBlind, nextBigBlind, nextAnte, entrants, playersLeft, prizePool, leagueSeasonId`.
+Weitere Nachrichten: `tournamentStarted { structure, entrants }`, `levelUp { level, smallBlind, bigBlind, ante }`,
+`eliminated { playerId, name, place }`, `rebuy { playerId, chips }`.
+
+### Sprachchat (LiveKit)
+
+App → Server `voiceToken`, Antwort `voiceToken { url, token, room }` (Raum `table:<roomId>`, nur Mikrofon,
+gültig `LIVEKIT_TOKEN_TTL`). Nur wer mit dem Tisch verbunden ist, bekommt ein Token.
+Einrichtung: kostenloses Projekt bei [LiveKit Cloud](https://cloud.livekit.io) anlegen (oder LiveKit selbst hosten)
+und `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` in `.env` setzen. Ohne diese Werte antwortet der Server
+mit einer Fehlermeldung und der Rest funktioniert normal.

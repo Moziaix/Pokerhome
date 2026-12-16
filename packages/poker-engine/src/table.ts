@@ -1,5 +1,5 @@
 import { Card, fullDeck, Rng, secureRng, shuffle } from "./cards.js";
-import { evaluateBest } from "./evaluator.js";
+import { evaluateBest, evaluateOmaha } from "./evaluator.js";
 import type {
   ActionRecord,
   HandHistory,
@@ -16,7 +16,14 @@ export interface BlindLevel {
   ante?: number;
 }
 
+/** Spielvariante: Texas Hold'em (No-Limit) oder Pot-Limit Omaha mit 4 bzw. 5 Handkarten. */
+export type GameVariant = "holdem" | "omaha" | "omaha5";
+
+export const HOLE_CARDS: Record<GameVariant, number> = { holdem: 2, omaha: 4, omaha5: 5 };
+
 export interface TableConfig extends BlindLevel {
+  /** Standard: "holdem" (No-Limit). "omaha"/"omaha5" spielen Pot-Limit. */
+  variant?: GameVariant;
   /** Anzahl Sitzplätze, 2 bis 10. */
   maxSeats: number;
   /** Zufallsquelle fürs Mischen (Standard: kryptografisch sicher). */
@@ -86,6 +93,7 @@ export class PokerError extends Error {}
 
 export class PokerTable {
   readonly maxSeats: number;
+  readonly variant: GameVariant;
   private blinds: Required<BlindLevel>;
   private pendingBlinds: Required<BlindLevel> | null = null;
   private readonly rng: Rng;
@@ -110,6 +118,10 @@ export class PokerTable {
     if (config.maxSeats < 2 || config.maxSeats > 10) throw new PokerError("maxSeats muss zwischen 2 und 10 liegen");
     validateBlinds(config);
     this.maxSeats = config.maxSeats;
+    this.variant = config.variant ?? "holdem";
+    if (!(this.variant in HOLE_CARDS)) throw new PokerError("Unbekannte Spielvariante");
+    if (this.variant === "omaha5" && config.maxSeats > 8) throw new PokerError("PLO5 höchstens 8 Plätze (Kartenanzahl)");
+    if (this.variant === "omaha" && config.maxSeats > 10) throw new PokerError("Omaha höchstens 10 Plätze");
     this.blinds = { smallBlind: config.smallBlind, bigBlind: config.bigBlind, ante: config.ante ?? 0 };
     this.rng = config.rng ?? secureRng;
     this.idFactory = config.idFactory ?? (() => globalThis.crypto.randomUUID());
@@ -257,6 +269,7 @@ export class PokerTable {
       smallBlind: this.blinds.smallBlind,
       bigBlind: this.blinds.bigBlind,
       ante: this.blinds.ante,
+      variant: this.variant,
       buttonSeat: this.buttonSeat,
       players: players.map<HistoryPlayer>((s) => ({
         seat: s.seat,
@@ -290,9 +303,9 @@ export class PokerTable {
     this.postBlind(this.seats[bbSeat]!, this.blinds.bigBlind, "bigBlind");
     this.currentBet = this.blinds.bigBlind;
 
-    // Karten austeilen: zwei Runden, beginnend links vom Button
+    // Karten austeilen: eine Runde pro Handkarte, beginnend links vom Button
     const order = this.inHandSeatsFrom(this.nextSeat(this.buttonSeat, (s) => s.inHand));
-    for (let round = 0; round < 2; round++) for (const s of order) s.holeCards.push(this.draw());
+    for (let round = 0; round < HOLE_CARDS[this.variant]; round++) for (const s of order) s.holeCards.push(this.draw());
     for (const s of order) {
       this.historyPlayer(s).holeCards = s.holeCards.slice();
       this.emit({ type: "holeCards", playerId: s.playerId, cards: s.holeCards.slice() });
@@ -325,7 +338,8 @@ export class PokerTable {
     const s = this.seatOf(playerId);
     if (!s || !this.handInProgress || this.toActSeat !== s.seat) return null;
     const toCall = Math.max(0, this.currentBet - s.bet);
-    const maxRaiseTo = s.bet + s.stack;
+    const allInTo = s.bet + s.stack;
+    const maxRaiseTo = this.isPotLimit ? Math.min(allInTo, this.potLimitRaiseTo(s)) : allInTo;
     const othersCanRespond = this.activeSeats().some((o) => o !== s && !o.allIn);
     const canRaise = !s.hasActed && maxRaiseTo > this.currentBet && othersCanRespond;
     const minFull = this.currentBet === 0 ? this.blinds.bigBlind : this.currentBet + this.lastRaiseSize;
@@ -338,6 +352,22 @@ export class PokerTable {
       minRaiseTo: Math.min(minFull, maxRaiseTo),
       maxRaiseTo,
     };
+  }
+
+  /** Omaha wird Pot-Limit gespielt, Hold'em No-Limit. */
+  get isPotLimit(): boolean {
+    return this.variant !== "holdem";
+  }
+
+  /**
+   * Größter erlaubter Gesamteinsatz bei Pot-Limit: erst callen, dann um den ganzen Pot
+   * (inkl. dieses Calls) erhöhen. Pot = alle Chips dieser Hand inkl. laufender Einsätze.
+   */
+  private potLimitRaiseTo(s: Seat): number {
+    const toCall = Math.max(0, this.currentBet - s.bet);
+    let pot = 0;
+    for (const o of this.seats) if (o && o.inHand) pot += o.committed;
+    return this.currentBet + pot + toCall;
   }
 
   act(playerId: string, action: PlayerAction): void {
@@ -368,11 +398,15 @@ export class PokerTable {
       case "bet":
       case "raise":
       case "allin": {
-        const target = action.type === "allin" ? s.bet + s.stack : action.amount;
+        // Bei Pot-Limit heißt "allin": so viel wie erlaubt (höchstens Pot)
+        const target = action.type === "allin" ? (this.isPotLimit ? Math.max(legal.maxRaiseTo, Math.min(s.bet + s.stack, this.currentBet)) : s.bet + s.stack) : action.amount;
         if (target === undefined || !Number.isInteger(target)) throw new PokerError("Betrag fehlt oder ist keine ganze Zahl");
         if (action.type === "bet" && this.currentBet !== 0) throw new PokerError("Es liegt bereits ein Einsatz, bitte raise");
         if (action.type === "raise" && this.currentBet === 0) throw new PokerError("Noch kein Einsatz, bitte bet");
         if (target > s.bet + s.stack) throw new PokerError("Nicht genug Chips");
+        if (this.isPotLimit && target > legal.maxRaiseTo && target > this.currentBet) {
+          throw new PokerError(`Pot-Limit: höchstens ${legal.maxRaiseTo}`);
+        }
         const isAllIn = target === s.bet + s.stack;
 
         if (target <= this.currentBet) {
@@ -507,7 +541,7 @@ export class PokerTable {
     if (showdown) {
       this.street = "showdown";
       const entries: ShowdownEntry[] = active.map((s) => {
-        const best = evaluateBest([...s.holeCards, ...this.board]);
+        const best = this.variant === "holdem" ? evaluateBest([...s.holeCards, ...this.board]) : evaluateOmaha(s.holeCards, this.board);
         scores.set(s, best.score);
         return { seat: s.seat, playerId: s.playerId, holeCards: s.holeCards.slice(), handName: best.name, bestCards: best.cards, score: best.score };
       });

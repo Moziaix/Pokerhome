@@ -99,3 +99,26 @@ export function evaluateBest(cards: Card[]): BestHand {
           }
   return best!;
 }
+
+/**
+ * Beste Omaha-Hand: genau 2 Handkarten + genau 3 Boardkarten.
+ * Funktioniert für PLO (4 Handkarten) und PLO5 (5 Handkarten).
+ */
+export function evaluateOmaha(hole: Card[], board: Card[]): BestHand {
+  if (hole.length < 4 || hole.length > 6) throw new Error("Omaha braucht 4 bis 6 Handkarten");
+  if (board.length < 3 || board.length > 5) throw new Error("Omaha braucht 3 bis 5 Boardkarten");
+  let best: BestHand | null = null;
+  for (let a = 0; a < hole.length; a++)
+    for (let b = a + 1; b < hole.length; b++)
+      for (let c = 0; c < board.length; c++)
+        for (let d = c + 1; d < board.length; d++)
+          for (let e = d + 1; e < board.length; e++) {
+            const five = [hole[a], hole[b], board[c], board[d], board[e]];
+            const score = evaluate5(five);
+            if (!best || score > best.score) {
+              const category = categoryOf(score);
+              best = { score, category, name: CATEGORY_NAMES_DE[category], cards: five };
+            }
+          }
+  return best!;
+}

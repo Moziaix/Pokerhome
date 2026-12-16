@@ -1,6 +1,6 @@
 # @pokerhome/poker-engine
 
-Reine TypeScript-Regel-Engine für Texas Hold'em (No-Limit, Spielgeld), ohne Netzwerk-Abhängigkeiten.
+Reine TypeScript-Regel-Engine für Texas Hold'em (No-Limit) und Omaha (Pot-Limit, 4 oder 5 Karten; `new PokerTable({ variant: "omaha" })`), Spielgeld, ohne Netzwerk-Abhängigkeiten. Omaha-Bewertung: `evaluateOmaha(hole, board)` (genau 2 Hand- + 3 Boardkarten).
 
 - `evaluate5(cards)` / `evaluateBest(cards)`: Handbewertung, Karten als `"As"`, `"Td"`, `"2c"`; höherer Wert = bessere Hand
 - `PokerTable`: Zustandsautomat für einen Tisch (2–10 Plätze): Blinds, Ante, Button, Setzrunden,

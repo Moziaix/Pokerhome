@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../../omaha/domain/variant.dart';
+import '../../tournaments/domain/tournament.dart';
 import '../domain/models.dart';
 import 'colyseus_connector_stub.dart'
     if (dart.library.ffi) 'colyseus_connector.dart'
@@ -9,6 +11,8 @@ import 'colyseus_connector_stub.dart'
 class JoinOptions {
   const JoinOptions({
     this.groupId,
+    this.variant = GameVariant.holdem,
+    this.tournament,
     this.smallBlind = 5,
     this.bigBlind = 10,
     this.startingStack = 1000,
@@ -17,14 +21,23 @@ class JoinOptions {
   });
 
   final String? groupId;
+  final GameVariant variant;
+
+  /// Gesetzt = Sit & Go statt Cash-Tisch (Stufe 3).
+  final TournamentOptions? tournament;
   final int smallBlind;
   final int bigBlind;
   final int startingStack;
   final int maxSeats;
   final int turnSeconds;
 
+  /// Raum auf dem Spielserver: "holdem" (Cash-Tisch) oder "tournament".
+  String get roomName => tournament == null ? 'holdem' : 'tournament';
+
   Map<String, dynamic> toJson() => {
     if (groupId != null) 'groupId': groupId,
+    'variant': variant.name,
+    ...?tournament?.toJson(),
     'smallBlind': smallBlind,
     'bigBlind': bigBlind,
     'startingStack': startingStack,
@@ -70,4 +83,12 @@ const serverMessageTypes = [
   'history',
   'stats',
   'error',
+  // Stufe 3
+  'voiceToken',
+  'rebuyOffer',
+  'rebuy',
+  'eliminated',
+  'levelUp',
+  'tournamentStarted',
+  'tournamentFinished',
 ];

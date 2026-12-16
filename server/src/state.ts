@@ -20,6 +20,8 @@ export class PlayerState extends Schema {
 
 export class TableState extends Schema {
   @type("string") groupId = "";
+  /** holdem | omaha | omaha5 */
+  @type("string") variant = "holdem";
   @type("uint8") maxSeats = 6;
   @type("uint32") smallBlind = 5;
   @type("uint32") bigBlind = 10;

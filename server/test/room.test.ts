@@ -28,8 +28,10 @@ describe("PokerRoom", () => {
     await colyseus.cleanup();
   });
 
+  // Pause vor der ersten Hand lang genug, damit beide Clients ihre Handler registriert haben,
+  // bevor "holeCards" kommt (sonst geht die Nachricht unter langsamen CI-Runnern verloren).
   async function setup() {
-    const room = await colyseus.createRoom<PokerRoom>("holdem", { smallBlind: 5, bigBlind: 10, startingStack: 500, handPauseMs: 50 });
+    const room = await colyseus.createRoom<PokerRoom>("holdem", { smallBlind: 5, bigBlind: 10, startingStack: 500, handPauseMs: 300 });
     const anna = await colyseus.connectTo(room, { guestName: "Anna", guestId: "anna" });
     const anna_cards: string[][] = [];
     anna.onMessage("holeCards", (c: string[]) => anna_cards.push(c));

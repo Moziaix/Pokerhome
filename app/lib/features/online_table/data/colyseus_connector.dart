@@ -14,7 +14,10 @@ Future<TableConnection> connectColyseus(
   final client = ColyseusClient(AppConfig.gameServerUrl);
   client.auth.token = accessToken;
   try {
-    final room = await client.joinOrCreate('holdem', options: options.toJson());
+    final room = await client.joinOrCreate(
+      options.roomName,
+      options: options.toJson(),
+    );
     return _ColyseusTableConnection(client, room);
   } catch (_) {
     client.dispose();

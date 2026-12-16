@@ -8,13 +8,19 @@ import {
   summarizeHistory,
   type HandHistory,
   type PlayerAction,
+  type GameVariant,
   type TableEvent,
 } from "@pokerhome/poker-engine";
 import { PlayerState, TableState } from "./state.js";
 import { authenticate, authOptionsFromEnv, type AuthOptions, type AuthUser } from "./auth.js";
 import { MemoryHandStore, SupabaseHandStore, type HandStore } from "./handStore.js";
+import { createVoiceToken, voiceConfigFromEnv, type VoiceConfig } from "./voice.js";
+
+export const VARIANTS: GameVariant[] = ["holdem", "omaha", "omaha5"];
 
 export interface PokerRoomOptions {
+  /** holdem (No-Limit, Standard), omaha (PLO, 4 Karten) oder omaha5 (PLO5). */
+  variant?: GameVariant;
   /** Gruppe aus Stufe 1. Ist sie gesetzt, dürfen nur Mitglieder an den Tisch. */
   groupId?: string;
   smallBlind?: number;
@@ -29,29 +35,33 @@ export interface PokerRoomOptions {
 }
 
 /** Abhängigkeiten, in Tests austauschbar. */
-export const roomDeps: { auth: AuthOptions; store: HandStore } = (() => {
+export const roomDeps: { auth: AuthOptions; store: HandStore; voice: VoiceConfig | null } = (() => {
   const auth = authOptionsFromEnv();
-  return { auth, store: auth.supabase ? new SupabaseHandStore(auth.supabase) : new MemoryHandStore() };
+  return {
+    auth,
+    store: auth.supabase ? new SupabaseHandStore(auth.supabase) : new MemoryHandStore(),
+    voice: voiceConfigFromEnv(),
+  };
 })();
 
 const RECONNECT_SECONDS = 60;
-const MAX_TIMEOUTS_BEFORE_SITOUT = 2;
+export const MAX_TIMEOUTS_BEFORE_SITOUT = 2;
 const HISTORY_KEEP = 50;
 
-const int = (v: unknown, def: number, min: number, max: number) => {
+export const int = (v: unknown, def: number, min: number, max: number) => {
   const n = Number(v ?? def);
   return Number.isInteger(n) ? Math.min(max, Math.max(min, n)) : def;
 };
 
 export class PokerRoom extends Room<{ state: TableState }> {
   state = new TableState();
-  private table!: PokerTable;
+  protected table!: PokerTable;
   private turnTimer?: Delayed;
   private nextHandTimer?: Delayed;
-  private handPauseMs = 4000;
+  protected handPauseMs = 4000;
   private timeouts = new Map<string, number>();
-  private clientsByPlayer = new Map<string, Client>();
-  private history: HandHistory[] = [];
+  protected clientsByPlayer = new Map<string, Client>();
+  protected history: HandHistory[] = [];
   /** Stack von Spielern, die den Tisch verlassen haben (kein Gratis-Nachfüllen durch Neu-Beitritt). */
   private leftStacks = new Map<string, number>();
 
@@ -63,7 +73,8 @@ export class PokerRoom extends Room<{ state: TableState }> {
   onCreate(options: PokerRoomOptions = {}) {
     const s = this.state;
     s.groupId = options.groupId ?? "";
-    s.maxSeats = int(options.maxSeats, 6, 2, 10);
+    s.variant = VARIANTS.includes(options.variant as GameVariant) ? (options.variant as GameVariant) : "holdem";
+    s.maxSeats = int(options.maxSeats, 6, 2, s.variant === "omaha5" ? 8 : 10);
     s.bigBlind = int(options.bigBlind, 10, 2, 1_000_000);
     s.smallBlind = int(options.smallBlind, Math.floor(s.bigBlind / 2), 1, s.bigBlind);
     s.ante = int(options.ante, 0, 0, s.bigBlind);
@@ -71,9 +82,15 @@ export class PokerRoom extends Room<{ state: TableState }> {
     s.turnSeconds = int(options.turnSeconds, 30, 5, 300);
     this.handPauseMs = int(options.handPauseMs, 4000, 0, 60_000);
     this.maxClients = s.maxSeats;
-    this.setMetadata({ groupId: s.groupId, smallBlind: s.smallBlind, bigBlind: s.bigBlind, maxSeats: s.maxSeats });
+    this.setMetadata({ groupId: s.groupId, variant: s.variant, smallBlind: s.smallBlind, bigBlind: s.bigBlind, maxSeats: s.maxSeats });
 
-    this.table = new PokerTable({ maxSeats: s.maxSeats, smallBlind: s.smallBlind, bigBlind: s.bigBlind, ante: s.ante });
+    this.table = new PokerTable({
+      maxSeats: s.maxSeats,
+      smallBlind: s.smallBlind,
+      bigBlind: s.bigBlind,
+      ante: s.ante,
+      variant: s.variant as GameVariant,
+    });
     this.table.on((e) => this.onTableEvent(e));
 
     this.onMessage("action", (client, msg: PlayerAction) => this.guard(client, () => {
@@ -82,14 +99,13 @@ export class PokerRoom extends Room<{ state: TableState }> {
     }));
     this.onMessage("sitOut", (client) => this.guard(client, () => this.setSittingOut(this.pid(client), true)));
     this.onMessage("sitIn", (client) => this.guard(client, () => this.setSittingOut(this.pid(client), false)));
-    this.onMessage("rebuy", (client) => this.guard(client, () => {
-      const seat = this.table.seatOf(this.pid(client));
-      if (!seat) throw new PokerError("Du sitzt nicht am Tisch");
-      if (seat.stack >= s.startingStack) throw new PokerError("Nachkaufen erst, wenn dein Stack unter dem Start-Stack ist");
-      this.table.addChips(seat.playerId, s.startingStack - seat.stack);
-      this.syncState();
-      this.scheduleNextHand();
-    }));
+    this.onMessage("rebuy", (client) => this.guard(client, () => this.handleRebuy(client)));
+    this.onMessage("voiceToken", (client) => {
+      this.sendVoiceToken(client).catch((err) => {
+        console.error("Sprachchat-Token fehlgeschlagen", err);
+        client.send("error", { message: "Sprachchat ist gerade nicht verfügbar" });
+      });
+    });
     this.onMessage("history", (client, msg: { limit?: number } | undefined) => {
       const limit = int(msg?.limit, 20, 1, HISTORY_KEEP);
       client.send("history", this.history.slice(-limit).reverse().map((h) => redactHistory(h, this.pid(client))));
@@ -97,6 +113,40 @@ export class PokerRoom extends Room<{ state: TableState }> {
     this.onMessage("stats", (client) => {
       client.send("stats", [...computeStats(this.history).values()]);
     });
+  }
+
+  /** Spielgeld auffüllen (Cash-Tisch). Turniere überschreiben das. */
+  protected handleRebuy(client: Client) {
+    const s = this.state;
+    const seat = this.table.seatOf(this.pid(client));
+    if (!seat) throw new PokerError("Du sitzt nicht am Tisch");
+    if (seat.stack >= s.startingStack) throw new PokerError("Nachkaufen erst, wenn dein Stack unter dem Start-Stack ist");
+    this.table.addChips(seat.playerId, s.startingStack - seat.stack);
+    this.syncState();
+    this.scheduleNextHand();
+  }
+
+  /**
+   * Sprachchat: kurzlebiges LiveKit-Token für den Raum dieses Tisches.
+   * Nur wer mit dem Tisch verbunden ist (also schon per Supabase und Gruppe geprüft), bekommt eins.
+   */
+  protected async sendVoiceToken(client: Client) {
+    const cfg = roomDeps.voice;
+    if (!cfg) {
+      client.send("error", { message: "Sprachchat ist auf diesem Server nicht eingerichtet" });
+      return;
+    }
+    const user = client.auth as AuthUser;
+    const voiceRoom = `table:${this.roomId}`;
+    const token = await createVoiceToken(cfg, { identity: user.userId, name: user.name, room: voiceRoom });
+    client.send("voiceToken", { url: cfg.url, token, room: voiceRoom });
+  }
+
+  /** Start-Stack für einen neuen Spieler am Tisch. */
+  protected stackForNewPlayer(userId: string): number {
+    const stack = this.leftStacks.get(userId) || this.state.startingStack;
+    this.leftStacks.delete(userId);
+    return stack;
   }
 
   onJoin(client: Client, options: { seat?: number } = {}) {
@@ -107,8 +157,7 @@ export class PokerRoom extends Room<{ state: TableState }> {
       this.clientsByPlayer.get(user.userId)?.leave();
     } else {
       const seat = this.pickSeat(options.seat);
-      const stack = this.leftStacks.get(user.userId) || this.state.startingStack;
-      this.leftStacks.delete(user.userId);
+      const stack = this.stackForNewPlayer(user.userId);
       this.table.sitDown(seat, user.userId, user.name, stack);
     }
     this.clientsByPlayer.set(user.userId, client);
@@ -155,11 +204,11 @@ export class PokerRoom extends Room<{ state: TableState }> {
 
   // ------------------------------------------------------------------ intern
 
-  private pid(client: Client): string {
+  protected pid(client: Client): string {
     return (client.auth as AuthUser).userId;
   }
 
-  private guard(client: Client, fn: () => void) {
+  protected guard(client: Client, fn: () => void) {
     try {
       fn();
     } catch (err) {
@@ -178,17 +227,22 @@ export class PokerRoom extends Room<{ state: TableState }> {
     return free;
   }
 
-  private setSittingOut(pid: string, value: boolean) {
+  protected setSittingOut(pid: string, value: boolean) {
     this.table.setSittingOut(pid, value);
     if (!value) this.timeouts.set(pid, 0);
     this.syncState();
     this.scheduleNextHand();
   }
 
-  private scheduleNextHand() {
-    if (this.nextHandTimer?.active || !this.table.canStartHand()) return;
+  /** Darf jetzt eine neue Hand gegeben werden? (Turnier: nicht vor dem Start, nicht in der Pause.) */
+  protected canDealNextHand(): boolean {
+    return true;
+  }
+
+  protected scheduleNextHand() {
+    if (this.nextHandTimer?.active || !this.table.canStartHand() || !this.canDealNextHand()) return;
     this.nextHandTimer = this.clock.setTimeout(() => {
-      if (this.table.canStartHand()) {
+      if (this.table.canStartHand() && this.canDealNextHand()) {
         for (const p of this.state.players.values()) p.shownCards = new ArraySchema<string>();
         this.table.startHand();
         this.syncState();
@@ -196,7 +250,7 @@ export class PokerRoom extends Room<{ state: TableState }> {
     }, this.handPauseMs);
   }
 
-  private onTableEvent(e: TableEvent) {
+  protected onTableEvent(e: TableEvent) {
     switch (e.type) {
       case "holeCards":
         this.clientsByPlayer.get(e.playerId)?.send("holeCards", e.cards);
@@ -229,13 +283,17 @@ export class PokerRoom extends Room<{ state: TableState }> {
         this.onHandEnded(e.history);
         break;
       case "playerBusted":
-        this.clientsByPlayer.get(e.playerId)?.send("busted", { canRebuy: true, amount: this.state.startingStack });
+        this.onPlayerBusted(e.playerId);
         break;
     }
     this.syncState();
   }
 
-  private onHandEnded(h: HandHistory) {
+  protected onPlayerBusted(playerId: string) {
+    this.clientsByPlayer.get(playerId)?.send("busted", { canRebuy: true, amount: this.state.startingStack });
+  }
+
+  protected onHandEnded(h: HandHistory) {
     this.history.push(h);
     if (this.history.length > HISTORY_KEEP) this.history.shift();
     this.state.lastHandSummary = summarizeHistory(h);
@@ -258,14 +316,19 @@ export class PokerRoom extends Room<{ state: TableState }> {
       if (!legal) return;
       const n = (this.timeouts.get(pid) ?? 0) + 1;
       this.timeouts.set(pid, n);
-      if (n >= MAX_TIMEOUTS_BEFORE_SITOUT) this.table.setSittingOut(pid, true);
+      if (n >= MAX_TIMEOUTS_BEFORE_SITOUT) this.onRepeatedTimeouts(pid);
       this.table.act(pid, { type: legal.canCheck ? "check" : "fold" });
       this.syncState();
     }, ms);
   }
 
+  /** Spieler hat mehrmals die Zeit überschritten: am Cash-Tisch aussetzen lassen. */
+  protected onRepeatedTimeouts(pid: string) {
+    this.table.setSittingOut(pid, true);
+  }
+
   /** Spiegelt den Engine-Zustand in den öffentlichen Colyseus-State. */
-  private syncState() {
+  protected syncState() {
     const s = this.state;
     const t = this.table;
     s.handNumber = t.handNumber;
@@ -309,7 +372,7 @@ export class PokerRoom extends Room<{ state: TableState }> {
   }
 
   /** Nach (Wieder-)Verbindung: eigene Karten und ggf. Zug-Info erneut schicken. */
-  private sendPrivate(pid: string) {
+  protected sendPrivate(pid: string) {
     const client = this.clientsByPlayer.get(pid);
     const seat = this.table.seatOf(pid);
     if (!client || !seat) return;
