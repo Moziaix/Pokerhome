@@ -96,8 +96,9 @@ describe("Stufe 3 am Spielserver", () => {
 
     const finished = new Promise<any>((r) => clients.cora.onMessage("tournamentFinished", r));
     clients.anna.send("start");
-    await until(() => st.status === "running");
-    expect(st.level).toBe(1);
+    // Nicht auf "running" warten: Mit All-in-Bots kann das Turnier schon vorbei sein, bevor wir nachsehen
+    await until(() => st.status !== "registering");
+    expect(st.level).toBeGreaterThanOrEqual(1);
     expect(st.entrants).toBe(3);
 
     const res = await finished;
@@ -113,8 +114,10 @@ describe("Stufe 3 am Spielserver", () => {
 
   it("Rebuy-Phase: wer ausscheidet, bekommt ein Angebot und kann nachkaufen", async () => {
     const room = await colyseus.createRoom<TournamentRoom>("tournament", {
-      startingStack: 100, handPauseMs: 10, maxSeats: 2, levelSeconds: 600, rebuyUntilLevel: 3, maxRebuys: 1, rebuySeconds: 5, autoStartPlayers: 2,
+      startingStack: 100, handPauseMs: 300, maxSeats: 2, levelSeconds: 600, rebuyUntilLevel: 3, maxRebuys: 1, rebuySeconds: 5, autoStartPlayers: 2,
     });
+    // handPauseMs 300: Autostart passiert im onJoin des 2. Spielers; die Pause gibt dessen Client
+    // Zeit, seine Handler zu registrieren, bevor die erste Hand kommt.
     const offers: string[] = [];
     const allIn = (c: any, legal: any) => c.send("action", legal.canRaise ? { type: "allin" } : legal.callAmount > 0 ? { type: "call" } : { type: "check" });
     const clients = await joinTournament(room, ["anna", "ben"], allIn);
@@ -125,7 +128,7 @@ describe("Stufe 3 am Spielserver", () => {
       });
     }
     const st = room.state as TournamentState;
-    await until(() => st.status === "running"); // Autostart bei 2 Spielern
+    await until(() => st.status !== "registering"); // Autostart bei 2 Spielern
     await until(() => offers.length >= 1);
     // Nach einem Rebuy geht es weiter; spätestens nach dem zweiten Aus ist Schluss (max. 1 Rebuy)
     await until(() => st.status === "finished", 15000);
