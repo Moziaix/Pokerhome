@@ -31,6 +31,19 @@ class LessonsScreen extends ConsumerWidget {
               ],
             ),
           ),
+          Card(
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            color: theme.colorScheme.tertiaryContainer,
+            child: ListTile(
+              leading: const Icon(Icons.quiz_outlined),
+              title: const Text('Poker-Quiz'),
+              subtitle: const Text(
+                'Regeln, Handränge, Pot Odds, Omaha – 10 Fragen mit Erklärung',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.go('/lessons/quiz'),
+            ),
+          ),
           for (final (i, l) in lessons.indexed)
             ListTile(
               leading: CircleAvatar(
