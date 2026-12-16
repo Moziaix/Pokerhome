@@ -134,3 +134,25 @@ describe("Stufe 3 am Spielserver", () => {
     expect(saved.results.reduce((n, r) => n + r.rebuys, 0)).toBe(offers.length);
   });
 });
+
+describe("Turnier-Speicherung", () => {
+  it("Zeilen: Gäste werden nicht gespeichert, Liga nur mit Gruppe", async () => {
+    const { toTournamentRows } = await import("../src/tournamentStore.js");
+    const uid = "00000000-0000-0000-0000-0000000000aa";
+    const base = {
+      id: "t1", roomId: "r", groupId: "g", leagueSeasonId: "s", name: "T", variant: "holdem",
+      startingStack: 1000, buyIn: 0, prizePool: 0, startedAt: "2027-01-01T20:00:00Z", finishedAt: "2027-01-01T22:00:00Z", structure: [],
+      results: [
+        { playerId: uid, name: "Anna", place: 1, prize: 0, rebuys: 0, knockouts: 1 },
+        { playerId: "guest:ben", name: "Ben", place: 2, prize: 0, rebuys: 0, knockouts: 0 },
+      ],
+    };
+    const rows = toTournamentRows(base);
+    expect(rows.results).toHaveLength(1);
+    expect(rows.tournament.entrants).toBe(2);
+    expect(rows.leagueResults).toEqual([
+      { season_id: "s", source: "tournament", source_id: "t1", played_on: "2027-01-01", user_id: uid, place: 1, entrants: 2, knockouts: 1 },
+    ]);
+    expect(toTournamentRows({ ...base, groupId: null }).leagueResults).toEqual([]);
+  });
+});

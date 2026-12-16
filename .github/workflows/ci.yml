@@ -42,4 +42,5 @@ jobs:
         run: |
           out=$(supabase/tests/run_local.sh)
           echo "$out"
-          echo "$out" | grep -q "ALLE TESTS OK"
+          # jede *_test.sql-Datei muss "ALLE TESTS OK" melden
+          test "$(echo "$out" | grep -c "ALLE TESTS OK")" -eq "$(ls supabase/tests/*_test.sql | wc -l)"

@@ -80,16 +80,28 @@ export class SupabaseTournamentStore implements TournamentStore {
     const rows = toTournamentRows(r);
     if (rows.results.length === 0) return; // nur Gäste: nichts speichern
     // Liga nur, wenn sie zur Gruppe des Tisches gehört (Service-Role umgeht RLS, daher hier prüfen)
+    let league: { season_id: string | null; source: string; source_id: string; played_on: string; member_id: string; place: number; entrants: number; knockouts: number }[] = [];
     if (rows.leagueResults.length) {
-      const { data, error } = await this.db
+      const { data: season, error } = await this.db
         .from("league_seasons")
         .select("id")
         .eq("id", r.leagueSeasonId!)
         .eq("group_id", r.groupId!)
         .maybeSingle();
       if (error) throw error;
-      if (!data) {
-        rows.leagueResults = [];
+      if (season) {
+        // Liga zählt pro Gruppenmitglied (auch Gäste ohne Konto können in der Liga stehen)
+        const { data: members, error: mErr } = await this.db
+          .from("group_members")
+          .select("id, user_id")
+          .eq("group_id", r.groupId!)
+          .in("user_id", rows.leagueResults.map((x) => x.user_id));
+        if (mErr) throw mErr;
+        const byUser = new Map((members ?? []).map((m: { id: string; user_id: string }) => [m.user_id, m.id]));
+        league = rows.leagueResults
+          .filter((x) => byUser.has(x.user_id))
+          .map(({ user_id, ...x }) => ({ ...x, member_id: byUser.get(user_id)! }));
+      } else {
         rows.tournament.league_season_id = null;
       }
     }
@@ -97,8 +109,8 @@ export class SupabaseTournamentStore implements TournamentStore {
     if (r1.error) throw r1.error;
     const r2 = await this.db.from("tournament_results").insert(rows.results);
     if (r2.error) throw r2.error;
-    if (rows.leagueResults.length) {
-      const r3 = await this.db.from("league_results").insert(rows.leagueResults);
+    if (league.length) {
+      const r3 = await this.db.from("league_results").insert(league);
       if (r3.error) throw r3.error;
     }
   }
