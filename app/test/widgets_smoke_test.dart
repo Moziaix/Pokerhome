@@ -12,24 +12,24 @@ import 'package:pokerhome/features/lessons/data/lesson_progress_repository.dart'
 import 'package:pokerhome/features/lessons/ui/lessons_screen.dart';
 
 Widget wrap(Widget child, {List overrides = const []}) => ProviderScope(
-      overrides: [...overrides],
-      child: MaterialApp(home: child),
-    );
+  overrides: [...overrides],
+  child: MaterialApp(home: child),
+);
 
-SessionPlayer player(String id, String name, List<int> buyIns) =>
-    SessionPlayer(
-      id: 'sp-$id',
-      memberId: 'm-$id',
-      name: name,
-      buyIns: [
-        for (final (i, c) in buyIns.indexed)
-          BuyIn(
-              id: '$id-$i',
-              kind: i == 0 ? BuyInKind.buyIn : BuyInKind.rebuy,
-              cents: c,
-              createdAt: DateTime(2026, 12, 16, 20, i)),
-      ],
-    );
+SessionPlayer player(String id, String name, List<int> buyIns) => SessionPlayer(
+  id: 'sp-$id',
+  memberId: 'm-$id',
+  name: name,
+  buyIns: [
+    for (final (i, c) in buyIns.indexed)
+      BuyIn(
+        id: '$id-$i',
+        kind: i == 0 ? BuyInKind.buyIn : BuyInKind.rebuy,
+        cents: c,
+        createdAt: DateTime(2026, 12, 16, 20, i),
+      ),
+  ],
+);
 
 void main() {
   setUpAll(() => initializeDateFormatting('de_AT'));
@@ -45,9 +45,14 @@ void main() {
   });
 
   testWidgets('Lektionsliste zeigt Fortschritt', (tester) async {
-    await tester.pumpWidget(wrap(const LessonsScreen(), overrides: [
-      lessonProgressProvider.overrideWith((ref) async => {'position'}),
-    ]));
+    await tester.pumpWidget(
+      wrap(
+        const LessonsScreen(),
+        overrides: [
+          lessonProgressProvider.overrideWith((ref) async => {'position'}),
+        ],
+      ),
+    );
     await tester.pump();
     expect(find.text('1 von 10 Lektionen erledigt'), findsOneWidget);
     expect(find.text('Die Handrangfolge'), findsOneWidget);
@@ -71,14 +76,22 @@ void main() {
         player('c', 'Chris', [2000]),
       ],
     );
-    await tester.pumpWidget(wrap(
-      const FinishSessionScreen(groupId: 'g1', sessionId: 's1'),
-      overrides: [
-        sessionDetailProvider('s1').overrideWith((ref) async => detail),
-        groupProvider('g1').overrideWith((ref) async => const Group(
-            id: 'g1', name: 'Runde', currency: 'EUR', inviteCode: 'ABC')),
-      ],
-    ));
+    await tester.pumpWidget(
+      wrap(
+        const FinishSessionScreen(groupId: 'g1', sessionId: 's1'),
+        overrides: [
+          sessionDetailProvider('s1').overrideWith((ref) async => detail),
+          groupProvider('g1').overrideWith(
+            (ref) async => const Group(
+              id: 'g1',
+              name: 'Runde',
+              currency: 'EUR',
+              inviteCode: 'ABC',
+            ),
+          ),
+        ],
+      ),
+    );
     await tester.pump();
     final fields = find.byType(TextField);
     expect(fields, findsNWidgets(3));
